@@ -28,12 +28,13 @@ ecosystem = "npm"
 vulnerability.ignore = true
 reason = "GHSA-g3hv-75wg-m249: no fix callable by glob 8 (unified-engine 10, via alex); patterns are our own"
 
-# GHSA-fc5q-39xc-vjpf (picomatch ReDoS from crafted extglob patterns such as +(*)) affects every
-# release through 4.0.7, the newest, so there's no version to move to. An attacker has to supply
-# the glob. Here picomatch only matches patterns this repo and its tools write: Astro's build
-# (2.3.2 via unstorage > anymatch, 4.0.7 via astro and tinyglobby) and the lint tools (stylelint,
-# markdownlint-cli2, cspell, secretlint, typescript-eslint). The live site is static files and
-# runs none of it. Also ignored for pnpm audit, in website/pnpm-workspace.yaml.
+# GHSA-ghv9-86vm-4v8m (cross-spawn command injection through batch-file arguments) only affects
+# Windows, where cross-spawn runs a .bat or .cmd through cmd.exe. cross-spawn 7.0.6 comes in
+# through ESLint and other dev tools, which run on macOS and on Linux runners with arguments this
+# repo writes. The fix, 7.1.0, was released in late November 2026 and isn't on the local package
+# feed yet, so a lockfile with it wouldn't install there. Move to it with an override in
+# website/pnpm-workspace.yaml once the feed has it. Also ignored for pnpm audit, in
+# website/pnpm-workspace.yaml.
 [[IgnoredVulns]]
-id = "GHSA-fc5q-39xc-vjpf"
-reason = "No fixed picomatch release yet; it only matches glob patterns this repo and its build and lint tools write"
+id = "GHSA-ghv9-86vm-4v8m"
+reason = "Windows only, and the tools that use cross-spawn run on macOS and Linux; the fixed 7.1.0 isn't on the local package feed yet"
