@@ -6,6 +6,7 @@ name: Lockfile
 # Temporary: regenerates website/pnpm-lock.yaml against registry.npmjs.org for this branch's
 # glob, minimatch and ws overrides, and uploads it as an artifact to commit by hand (signed).
 # Removed before merge.
+# cspell:ignore minimatch
 on:
   push:
     branches: [feat/tenantguard-post]
