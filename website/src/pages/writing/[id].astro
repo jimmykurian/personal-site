@@ -198,6 +198,9 @@ const { title, description, pubDate, updatedDate, tags, canonical, draft } = pos
 
   .prose :global(code) {
     font-size: 0.88em;
+
+    /* A long identifier wraps in a paragraph; a table keeps its width and scrolls instead. */
+    overflow-wrap: break-word;
   }
 
   .prose :global(pre) {
