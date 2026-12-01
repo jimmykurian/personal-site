@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.5.0](https://github.com/jimmykurian/personal-site/compare/website-v1.4.4...website-v1.5.0) (2026-12-01)
+
+
+### Features
+
+* **writing:** add the TenantGuard tenant isolation post ([#59](https://github.com/jimmykurian/personal-site/issues/59)) ([2aa4bde](https://github.com/jimmykurian/personal-site/commit/2aa4bde1b835fcb53b830dcdbad4d63342dabf7f))
+
+
+### Bug Fixes
+
+* **deps:** bump cross-spawn ([#62](https://github.com/jimmykurian/personal-site/issues/62)) ([262df7c](https://github.com/jimmykurian/personal-site/commit/262df7cfbe92e0523ab3826e48e5320cee7b3ce1))
+
 ## [1.4.4](https://github.com/jimmykurian/personal-site/compare/website-v1.4.3...website-v1.4.4) (2026-11-17)
 
 
