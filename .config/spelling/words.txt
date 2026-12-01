@@ -29,10 +29,12 @@ devblogs
 dorny
 eastus
 esbenp
+Finbuckle
 Forsgren
 frontmatter
 Giscus
 gitmessage
+globex
 goodreads
 goreleaser
 gpgsign
@@ -55,6 +57,7 @@ lichess
 lighthouseci
 lighthouserc
 linearizability
+LINQ
 Lugasi
 Makefiles
 mapperly
@@ -87,6 +90,7 @@ stackoverflow
 staticwebapp
 subshells
 Taskfile
+tenantguard
 tflint
 tftest
 timonwong

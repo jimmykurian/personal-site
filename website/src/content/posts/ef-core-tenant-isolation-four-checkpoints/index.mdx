@@ -1,0 +1,285 @@
+---
+title: "Where tenant isolation breaks in EF Core, and the four checkpoints that catch it"
+description: "Global query filters isolate tenants in EF Core until one is forgotten, switched off, written around or frozen into the cached model. TenantGuard is a set of open-source checks for apps that isolate tenants this way: at build, at startup, on SaveChanges and in tests."
+pubDate: 2026-12-01
+tags: [".NET", "EF Core", "Multi-tenancy", "Security", "Open source"]
+draft: false
+---
+
+{/* Copyright (c) 2026 Jimmy Kurian. All rights reserved. See LICENSE. Author: Jimmy Kurian. */}
+
+In an EF Core app whose tenants share a database, one line per entity keeps their rows apart:
+
+```csharp
+modelBuilder.Entity<Invoice>().HasQueryFilter(invoice => invoice.TenantId == TenantId);
+```
+
+EF Core adds that predicate to every LINQ query on `Invoice`. For as long as the line is present on every entity, reads the right value and is never switched off, one tenant can't read another's invoices. Nothing in the framework checks any of that, and a filter does nothing for the rows `SaveChanges` writes. In an audit of a SaaS codebase, every entity had a `TenantId` and every reviewer assumed every entity had a filter. One did not, and nothing in the build or the tests could have said so.
+
+[TenantGuard](https://github.com/jimmykurian/tenantguard) is my attempt at the thing that could have said so. It is a set of Apache-2.0 packages for EF Core 10 and 11 that check an app's existing filters, and the code around them, at four moments: when the code compiles, when the host starts, on every `SaveChanges`, and in a test. Resolving the tenant and adding the filters stay with the app or its tenancy package, so it runs on hand-rolled filters and on top of Finbuckle.MultiTenant alike. Four of its fifteen model rules and its model-level exemptions came out of running a trial build on nine public apps.
+
+## A year of ordinary changes
+
+Take a made-up invoicing service with two customers, acme and globex. On day one every entity has its filter and every review checks for it. Then the team ships for a year, and four changes go in. Each looks fine in a diff, and none of them fails the build or the tests.
+
+In month three, customer details move out of `Invoice` into a `Customer` entity. The new entity gets a `TenantId` column and a configuration copied from its neighbor, and the `HasQueryFilter` line doesn't make the trip. Every query on customers now returns every tenant's rows. The tests pass, because they seed one tenant.
+
+In month five, support needs to find an invoice by number across tenants, and someone reaches for `IgnoreQueryFilters()`:
+
+```csharp
+public Task<Invoice?> FindByNumberAsync(AppDbContext db, string number)
+    => db.Invoices.IgnoreQueryFilters().FirstOrDefaultAsync(invoice => invoice.Number == number);
+```
+
+A sprint later a tenant-facing export reuses the method. Called with no arguments, `IgnoreQueryFilters()` switches off every filter for that query. That allows a second version of the bug: someone lifts a soft-delete filter and the tenant filter goes with it, as happened in one of the nine public apps. (EF Core 10 added named filters, which can be ignored one at a time.)
+
+In month eight, a background import job handles one tenant per batch and stamps `TenantId` from a field that is sometimes stale, and part of globex's batch is saved as acme's. A query filter is a predicate on queries and has nothing to say about what `SaveChanges` writes.
+
+In month eleven, a refactor tidies `OnModelCreating` and reads the tenant into a local variable on the way. From then on, every tenant sees the first tenant's rows.
+
+## The filter that freezes
+
+The refactor turned one line into two:
+
+```csharp
+// Before: TenantId is a member of the context.
+modelBuilder.Entity<Invoice>().HasQueryFilter(invoice => invoice.TenantId == TenantId);
+
+// After: the same value, read into a local first.
+var tenant = TenantId;
+modelBuilder.Entity<Invoice>().HasQueryFilter(invoice => invoice.TenantId == tenant);
+```
+
+They read as equivalent and compile to different expression trees. In the first, the filter holds a reference to the context, and EF Core swaps any expression whose type the context derives from or implements for the context that is running the query, so `TenantId` is read again every time. In the second, the compiler hoists `tenant` into a closure object and the filter holds that object. EF Core builds the model once per context type and caches it, which means `OnModelCreating` runs for the first context only; the closure it made stays in the cached model with the first tenant's value in it.
+
+![Sequence diagram of a frozen tenant filter. A request as acme creates an AppDbContext and runs its first query. EF Core finds no cached model for the context type, runs OnModelCreating, and the filter captures a local that holds acme. The model is cached, the query is filtered to acme, and acme gets acme's invoices. A request as globex then creates a second AppDbContext. EF Core finds the cached model and does not run OnModelCreating again, the closure still holds acme, the query is filtered to acme, and globex gets acme's invoices.](./frozen-filter-sequence.svg)
+
+> *Figure 1: A filter that captured a local. `OnModelCreating` runs once per context type, so the closure it made keeps the first tenant's value, and every later context queries with it.*
+
+The first tenant to reach a fresh process gets correct results, and every tenant after that reads the first tenant's rows. TenantGuard's repository has a test that pins this behavior (a context built for globex reads acme's invoice), because the rule for it, TGM003, is only right for as long as EF Core works this way.
+
+The rule reads the filter's expression tree when EF Core finalizes the model. It finds the comparison with the tenant property and follows the other operand to its root:
+
+| The other operand's root | Result |
+| --- | --- |
+| The context, or anything EF Core swaps for it | Passes |
+| A compiler-generated closure, which is a captured local | TGM003, an error |
+| A constant, such as `"acme"` | TGM004, an error |
+| A static member or a static method call | Passes; a call's arguments aren't examined |
+| Anything else | TGM007, a warning: TenantGuard can't tell where the value comes from |
+
+Classifying by root got Finbuckle wrong. Its filter compares the tenant property with `dummyContext.TenantInfo.Id`, where `dummyContext` is a captured null of an interface the context implements. By any syntactic test that is a captured local; it is also correct, because EF Core replaces it with the running context like any other context-typed expression. The rule had to learn what EF Core does there, and a second pinned test holds that in place.
+
+The trial on those nine apps later found a relative of this bug: a tenant filter that is always true when the model is built without a tenant. The model rules missed the shape at first, a constant `bool` joined to the comparison by `||`. TenantGuard now folds `bool` constants before the rules look, and `true || e.TenantId == null` counts as no filter at all.
+
+## The four checkpoints
+
+For each of the four changes I asked what the earliest moment is at which it could be made to fail. Between them they needed three different moments, and none of the three covers a leak that nobody thought of in advance, which is what the fourth is for.
+
+| Change | At build | At startup | On `SaveChanges` | In tests |
+| --- | --- | --- | --- | --- |
+| `Customer` has no filter | | TGM001 stops the host | | Fails too, on the rule error |
+| `IgnoreQueryFilters()` in the support lookup | TG001 warns, unless the method says why | | | |
+| The import job saves globex's rows as acme's | | | `TenantIsolationViolationException`, before the database | InsertGuard and UpdateGuard prove the guard is on |
+| The filter captures the tenant in a local | | TGM003 stops the host | | Fails too, on the rule error |
+
+![Flowchart of a change passing four checkpoints in order. At build, the analyzers put a warning in the pull request for IgnoreQueryFilters or raw SQL with no tenant comparison. In the test run, the isolation probe fails with a table of what leaked when one tenant reaches another's row. At host start, the model rules keep the host from starting on a missing or frozen filter. On each SaveChanges, the write guard throws before the database on a write outside the current tenant. A change that passes all four reaches the database.](./four-checkpoints.svg)
+
+> *Figure 2: The four checkpoints along the path a change takes. A probe test builds the model too, as does the `dotnet tenantguard validate` tool, and with either one in CI a missing or frozen filter fails the pipeline before it can stop a host.*
+
+### At build: the analyzers
+
+The analyzers run in the compiler and the IDE and never see the EF Core model. They flag code that reads or writes past the filter: `IgnoreQueryFilters()` (TG001), raw SQL that doesn't compare the tenant column with a value (TG002), raw SQL built at runtime, which can't be checked (TG004), and a framework's own off switch, such as ABP's `IDataFilter.Disable<IMultiTenant>()` (TG005).
+
+```text
+Reports.cs(12,40): warning TG001: IgnoreQueryFilters disables the tenant filter. Add [AllowCrossTenantAccess("why")] to the method, or ignore only the non-tenant filters by name.
+```
+
+Code that crosses tenants on purpose says why, on the method, and the analyzers leave it alone:
+
+```csharp
+[AllowCrossTenantAccess("billing totals for every tenant, run by the nightly job")]
+public Task<decimal> TotalForAllTenantsAsync(AppDbContext db)
+    => db.Invoices.IgnoreQueryFilters().SumAsync(invoice => invoice.Total);
+```
+
+An attribute with no reason is an error of its own (TG003). The raw SQL check covers EF Core's `ExecuteSql` family, Dapper, ADO.NET commands and any helper you list. It is a text check: the tenant column has to appear as a whole identifier compared with a value, which `TenantId = @tenantId` does and `GROUP BY TenantId` doesn't. Nothing is parsed, so an `UPDATE` that sets `TenantId = @tenantId` and filters on something else passes as well.
+
+### At startup: the model rules
+
+`UseTenantGuard` registers a model-finalized convention, so the rules run once, on the finished model, when EF Core builds it. I used a convention and left `IModelValidator` alone, since an app or a provider may already have replaced that service. EF Core builds the model lazily, on first use; `AddTenantGuardStartupValidation` touches it through `ValidateOnStart`, before any hosted service runs.
+
+```csharp
+builder.Services.AddDbContext<AppDbContext>(options => options
+    .UseSqlServer(connectionString)
+    .UseTenantGuard(tg => tg
+        .CurrentTenant(context => ((AppDbContext)context).TenantId)));
+builder.Services.AddTenantGuardStartupValidation<AppDbContext>();
+```
+
+```text
+Unhandled exception. TenantGuard.TenantGuardModelException: TenantGuard found 1 model error:
+- TGM001: Customer has tenant property 'TenantId' but no query filter references it. Add HasQueryFilter(e => e.TenantId == <current tenant>) on the root type.
+```
+
+Six of the fifteen rules are errors that stop the host. They cover an entity with a tenant property and no filter that reads it, a filter frozen to a captured value or to a constant, a tenant property declared on a derived type (where EF Core can't filter on it), a unique index or natural key that leaves the tenant out and, if you opt in, any entity that is neither tenant-scoped nor declared shared. The other nine are warnings, which are logged and never thrown.
+
+The unique-index rule can look out of place in that list. A unique index on `Number` alone is unique across every tenant, so one tenant's insert fails because another tenant used the number, and the failure tells the first tenant that the number exists.
+
+### On SaveChanges: the write guard
+
+The write guard is an interceptor on `SavingChanges` that checks every tracked entry of a tenant-scoped type against the context's current tenant. An added row has to carry that tenant; a modified row has to have it as both its original and its current value, since rows don't move between tenants; a deleted row has to have had it.
+
+```text
+fail: TenantGuard[5]
+      TenantGuard blocked SaveChanges on AppDbContext; cross-tenant writes: 1
+TenantGuard.TenantIsolationViolationException: TenantGuard blocked 1 write outside the current tenant "globex":
+- Added Invoice (Id: 7): TenantId is "acme"
+Write only rows of the current tenant, or wrap a write meant to cross tenants in context.TenantGuard().Bypass(reason).
+```
+
+The exception names the entity, its key and both tenants, and no other value from the row; a test fills entities with generated values and checks that none of them reaches an exception or a log line. Owned entities are checked through their owner, because EF Core tracks them as entries of their own and a change to `order.Shipping.Street` leaves the owner's entry Unchanged. The guard used to skip owned entries, and closing that path is the one feature in 1.0.0.
+
+A job that crosses tenants on purpose opens a bypass scope with a reason, which is logged as a warning:
+
+```csharp
+using (db.TenantGuard().Bypass("nightly archive of paid invoices, every tenant"))
+{
+    await db.SaveChangesAsync();
+}
+```
+
+### In tests: the isolation probe
+
+The first three checkpoints each look for a shape someone thought of in advance. The probe asks the question directly: can one tenant reach another's row?
+
+```csharp
+var report = await new TenantIsolationProbe<AppDbContext>(tenant => CreateContext(tenant))
+    .WithTenants("acme", "globex")
+    .RunAsync();
+
+report.AssertAllPassed();
+```
+
+For every tenant-scoped entity type it seeds one row per tenant through that tenant's own context. Then, for every ordered pair of tenants, it tries as B to read A's row, find it by key, bulk-delete it, update it, insert a row stamped A, and delete A's row. For every navigation to a tenant-scoped type, it links B's row to A's and checks that `Include` loads nothing of A's.
+
+Under the default enforcement, a model with a rule error throws before anything is seeded. With `Enforcement.Log`, rule errors are logged without throwing, and an unfiltered `Customer` reaches the probe. The report for that case, from the docs:
+
+```text
+TenantGuard isolation probe: 3 of 12 checks did not pass.
+
+Entity    Check          Outcome  Detail
+--------  -------------  -------  ------
+Customer  ReadIsolation  Failed   As acme, Set<Customer>() returned globex's row (Id: 2). ...
+Customer  FindIsolation  Failed   As acme, FindAsync(Id: 2) returned globex's row. ...
+Customer  BulkIsolation  Failed   As acme, ExecuteDelete removed globex's row (Id: 2). ...
+```
+
+The third row covers a path the write guard can't. `ExecuteUpdate` and `ExecuteDelete` don't go through `SaveChanges`, and the guard never sees them. They are safe only because the query filter scopes them. The probe shows that for `ExecuteDelete`, entity by entity, by aiming one at the other tenant's key. `ExecuteUpdate` goes through the same filter, and a pinned test of EF Core covers it.
+
+The probe also catches what the rules can't read. A filter that hands the tenant property to a method gets a TGM007 warning at startup, because TenantGuard can't check what the method compares it with, and a probe run shows whether that filter scopes anything.
+
+A skipped row fails the assertion too, since a check that couldn't run proves nothing; a new entity type either passes its rows or fails the test run. `WithoutTenant` adds a check for the context a background job or a startup task gets, which should read no tenant's rows. A filter written as `CurrentTenantId == null || e.TenantId == CurrentTenantId` shows that context everything.
+
+## What each checkpoint can't see
+
+| Checkpoint | Reads | Can't see |
+| --- | --- | --- |
+| Analyzers | Syntax and types: `IgnoreQueryFilters()`, raw SQL the compiler can read, framework filter switches | The EF Core model; what SQL built at runtime contains (reported as TG004) |
+| Model rules | The finished model: tenant properties, filters, indexes, keys, foreign keys, views | Queries and raw SQL; what a static member or method returns (it passes unexamined); what a method does with a tenant property handed to it (a TGM007 warning) |
+| Write guard | Every added, modified and deleted entry in a `SaveChanges` | `ExecuteUpdate`, `ExecuteDelete` and raw SQL; where a row's foreign keys point |
+| Probe | What each tenant can read, find, change and delete through EF Core, per entity type and navigation | Types it can't seed (a skipped row fails); `ExecuteUpdate` (it runs `ExecuteDelete` only); data access outside EF Core |
+
+## Crossing tenants on purpose
+
+Some reads and writes cross tenants on purpose: a membership table that is read before the tenant is known, an outbox that one worker drains for everyone, a reporting context, a nightly job. The build I ran on the nine public apps could already excuse a method, with the attribute, or a save, with a bypass scope, and both needed a reason. It had no way to say the same about the model, and that trial showed what the gap costs. An entity type, a rule or a whole context can now be exempted in the options, each with its own reason.
+
+```csharp
+.UseTenantGuard(tg => tg
+    .Unfiltered<Membership>("maps users to their tenants")
+    .Unfiltered<OutboxMessage>("dispatched for every tenant by one worker")
+    .CurrentTenant(context => ((AppDbContext)context).TenantId))
+```
+
+```text
+Unfiltered on purpose: Membership (maps users to their tenants), OutboxMessage (dispatched for every tenant by one worker)
+```
+
+That line is from `dotnet tenantguard validate`, which runs the model rules on a build output in CI; the same reasons go to the log when the model is built. A null or empty reason throws. TGM001 and TGM002 can't be suppressed at all (you declare the type `Unfiltered`, with its reason, or `Shared`), and an error is suppressed one entity type at a time. A few declarations describe the model and take no reason, such as `NullTenantIsHost()` for a framework where a null tenant means host data. Readers of [last month's post](/writing/ci-parity-ratchet-github-actions-task-runner/) will recognize the allow entries from ci-parity, which carry a reason too.
+
+A declaration is trusted: TenantGuard can't tell whether an unfiltered type should have been filtered, and the reason, wherever it gets printed, is how a reviewer finds out.
+
+## What nine public apps said
+
+The trial build ran on nine public multi-tenant EF Core apps before anything was called stable, and I read every finding. Two of the apps are on Finbuckle, one is on a framework's data filters and six are hand-rolled. I don't name them here, because some had real gaps, and a gap is for an app's maintainers to hear about from me, in private. Each finding went into one of three buckets: a true positive, a false positive (a TenantGuard bug), or noise (correct by the rule, but nobody would change it).
+
+| | Findings | True positives | False positives | Noise |
+| --- | ---: | ---: | ---: | ---: |
+| Model rules | 284 | 63 | 21 (7.4%) | 200 |
+| Analyzers | 581 | 83 | 36 (6.2%) | 462 |
+| Probe rows that failed | 177 | 60 | 92 (52%) | 25 |
+
+The false positives clustered. Twelve of the model rules' 21 were one bug, TGM001 reported on a filter that named its tenant property through `EF.Property` with a captured string. All 36 of the analyzers' were TG001 on `IgnoreQueryFilters()` over entity types with no tenant filter to switch off. Of the probe's 92, 84 came from two Finbuckle apps whose own `SaveChanges` blocked the cross-tenant write before TenantGuard's guard ran; the probe was waiting for my exception and failed the row when it got theirs. The other eight were an app that re-stamps a new row with the current tenant, which the probe read as a leak. Every one became an issue with a synthetic repro, since nothing from the trial apps goes into the repository, and was fixed before 0.1.0. The analyzers' fix is opt-in, behind the `.editorconfig` key `tenantguard.tenant_members_only`: without it the analyzer can't tell a type with a shadow tenant property from a type with none, and it reports every call.
+
+Noise was the larger share: about 70% of the model findings and 80% of the analyzers'. The biggest sources were `IgnoreQueryFilters()` calls that bypass the filter on purpose and re-check the tenant by hand; index warnings on child tables that are only ever read by key; nullable tenant columns where null means host data by design; and, in four apps, 40 TGM001 errors on tables that keep a tenant column and are unfiltered on purpose. Under the default enforcement those four apps could not have started.
+
+Three of the nine apps had real isolation gaps. One was the always-true filter from earlier, one was a set of `IgnoreQueryFilters()` calls meant to undo soft delete that return other tenants' rows as well, and one was a raw SQL query with no tenant predicate. There were also missing tenant indexes on large tables, and about 80 cross-tenant bypasses that nothing in the code explained.
+
+It also turned up five shapes that can leak and passed every rule I had:
+
+- a view that drops the tenant column;
+- a filter with an off switch ORed in, the way ABP turns its filter off for a scope;
+- a filter that opens up when there is no current tenant;
+- dependent tables such as line items, with no tenant column and no filter of their own (one app had 24);
+- a natural primary key, such as an external login's `(LoginProvider, ProviderKey)`, that is unique across tenants.
+
+Those became TGM011 to TGM014 and a wider TGM010.
+
+The analyzers changed too. On a Dapper app, every query was written as `var sql = """...""";` and passed in, which the trial build reported as unverifiable, at info level, where a normal build shows nothing. Reading the local as its SQL passes 13 of the 14 and finds one real TG002, and TG004 is a warning now. TG002 itself was matching the column name anywhere in the text, so `OwningTenantId` satisfied `TenantId`.
+
+Some messages said things that weren't true. TGM009 claimed that every query reads past other tenants' rows, which is false for a lookup by key. TGM005 claimed that rows with no tenant are invisible to every tenant, and a context with no current tenant reads them. Messages are part of TenantGuard's public contract, since they get matched in logs and alerts, and each rewrite went through a decision record like any other breaking change.
+
+The trial has limits of its own. Six of the nine apps are hand-rolled, three had to be moved from .NET 8 or 9 to .NET 10, and none runs on EF Core 11. The numbers in the table are from the trial build, before any of the fixes; one of the release criteria for 0.1.0 was that every false positive be fixed or documented.
+
+One more leak arrived after 1.0.0, from a commenter on the r/dotnet announcement thread: an invoice stamped acme whose `CustomerId` is the key of a globex customer. The write guard checks a row's own tenant, and it has no cheap way to check where a foreign key points, since the customer needn't be tracked. The filter on `Customer` keeps `Include` from loading the row, which the probe confirms, but the reference sits in the database for any report or view that joins on `CustomerId`. Only the database can refuse it, with a foreign key that includes the tenant column. 1.1.0 added TGM015 for that, a warning on each foreign key between tenant-scoped types that leaves the tenant out; the fix looks like this:
+
+```csharp
+modelBuilder.Entity<Invoice>()
+    .HasOne(invoice => invoice.Customer)
+    .WithMany(customer => customer.Invoices)
+    .HasForeignKey(invoice => new { invoice.TenantId, invoice.CustomerId })
+    .HasPrincipalKey(customer => new { customer.TenantId, customer.Id });
+```
+
+It is a warning because most schemas use single-column foreign keys, and the fix costs an alternate key on each principal and a migration. The migration fails while the table holds a link across tenants, and that row is the thing you wanted to find.
+
+## Pinning what EF Core does
+
+All of this rests on EF Core behavior that isn't mine to guarantee, so each assumption has a test in the repository that asserts it against SQLite, with the EF Core docs link beside it. There are [eleven of these pins](https://tenantguard.is-cool.dev/testing/strategy/). Among them: query filters apply to `FindAsync` when the entity isn't already tracked, and to `ExecuteUpdate` and `ExecuteDelete`; they compose over `FromSqlRaw` on an entity type, which is why the raw SQL rule leaves `FromSql` alone by default; `IgnoreQueryFilters` with names leaves an unnamed filter on; and a captured local freezes the first tenant into the model. If one of them fails on a new EF Core version, a rule that depends on it is wrong, and a red test is how I'd like to find out.
+
+One pin records a limitation: EF Core 10 and 11 refuse to generate a compiled model for a model with a query filter, so an app that isolates tenants this way can't use compiled models or Native AOT yet, with or without TenantGuard.
+
+## Turning it on in an app that's already running
+
+Switched on all at once in a running app, TenantGuard can stop the host or reject saves that used to go through. The [migration guide](https://tenantguard.is-cool.dev/guides/migrating/) goes in an order that finds the problems before it makes any check binding:
+
+1. Install the package and read the build. The analyzers' findings are warnings; fix each call or justify it.
+2. Turn the model rules on with `Enforcement.Log`, which logs errors without throwing, and work through the log.
+3. Run the test suite with the write guard on, since it has no log-only mode, and wrap the writes that cross tenants on purpose in a bypass.
+4. Drop `Enforcement.Log` and add startup validation.
+5. Add a probe test to CI.
+
+```sh
+dotnet add package TenantGuard.EntityFrameworkCore
+dotnet add package TenantGuard.Testing   # in the test project
+```
+
+A pipeline with no test project can run the model rules on the build output with `dotnet tenantguard validate`, which needs no database.
+
+## Where it stops
+
+TenantGuard is for apps where tenants share a database and a schema and query filters do the isolating. With a database or a schema per tenant, the filter isn't the boundary and none of this applies. It covers EF Core 10 and 11 only; in an app where most data access goes through Dapper or ADO.NET, the analyzers still check the SQL text for a tenant comparison and the other three checkpoints have nothing to look at. The raw SQL check is text matching, and SQL assembled at runtime is reported as unverifiable and left to a person. The write guard doesn't follow foreign keys, so a link across tenants is refused only where the schema carries the tenant in the key.
+
+The trial apps skew hand-rolled, and the Finbuckle and framework paths have had less exercise than I'd like. If TenantGuard reports something untrue about your model, or misses a shape it should have reported, the repository has a [Wrong Finding](https://github.com/jimmykurian/tenantguard/issues/new/choose) issue template for that. It asks for the code, with invented names, the output, and what you expected to see. A miss that lets one tenant reach another's rows in a running app is a security report, and the [security policy](https://github.com/jimmykurian/tenantguard/blob/main/SECURITY.md) says how to send one privately.
+
+Source and both sample apps are at [github.com/jimmykurian/tenantguard](https://github.com/jimmykurian/tenantguard); the docs, with every rule and message, are at [tenantguard.is-cool.dev](https://tenantguard.is-cool.dev/).

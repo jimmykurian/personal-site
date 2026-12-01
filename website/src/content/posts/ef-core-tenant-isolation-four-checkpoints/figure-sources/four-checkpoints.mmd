@@ -1,0 +1,18 @@
+%% Copyright (c) 2026 Jimmy Kurian. All rights reserved. See LICENSE.
+%% Author: Jimmy Kurian
+flowchart TD
+    change(["A change: a new entity,<br/>a report, a job, a refactor"]) --> build["Build:<br/>analyzers"]
+    build -- "IgnoreQueryFilters, or<br/>raw SQL with no<br/>tenant comparison" --> warn(["Warning in the<br/>pull request"])
+    build -- "nothing flagged" --> tests["Test run:<br/>isolation probe"]
+    tests -- "one tenant reaches<br/>another's row" --> fail(["Test fails, with a<br/>table of what leaked"])
+    tests -- "every row passes" --> start["Host start:<br/>model rules"]
+    start -- "a missing or<br/>frozen filter" --> stop(["The host<br/>doesn't start"])
+    start -- "no errors" --> save["Each SaveChanges:<br/>write guard"]
+    save -- "a write outside<br/>the current tenant" --> block(["Exception, before<br/>the database"])
+    save -- "inside the tenant" --> db[("Database")]
+    classDef checkpoint fill:#f5ece7,stroke:#a36752,color:#111314
+    classDef caught fill:#ffffff,stroke:#a36752,color:#111314,stroke-dasharray:4 3
+    classDef pass fill:#b4cdc2,stroke:#111314,color:#111314
+    class build,tests,start,save checkpoint
+    class warn,fail,stop,block caught
+    class db pass
