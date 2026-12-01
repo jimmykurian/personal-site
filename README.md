@@ -52,8 +52,8 @@ The size and complexity of the code: lines of code without blanks or comments ([
 
 | Metric | Website | Infrastructure | Total |
 | --- | --- | --- | --- |
-| Files | 29 | 8 | 37 |
-| Lines of code | 3,444 | 138 | 3,582 |
+| Files | 30 | 8 | 38 |
+| Lines of code | 3,464 | 138 | 3,602 |
 | Functions | 212 | – | 212 |
 | Average complexity | 2.0 | – | 2.0 |
 | Max complexity | 9 | – | 9 |
