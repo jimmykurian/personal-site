@@ -175,7 +175,7 @@ Customer  FindIsolation  Failed   As acme, FindAsync(Id: 2) returned globex's ro
 Customer  BulkIsolation  Failed   As acme, ExecuteDelete removed globex's row (Id: 2). ...
 ```
 
-The third row covers a path the write guard can't. `ExecuteUpdate` and `ExecuteDelete` don't go through `SaveChanges`, and the guard never sees them. They are safe only because the query filter scopes them. The probe shows that for `ExecuteDelete`, entity by entity, by aiming one at the other tenant's key. `ExecuteUpdate` goes through the same filter, and a pinned test of EF Core covers it.
+The third row covers a path the write guard can't. `ExecuteUpdate` and `ExecuteDelete` don't go through `SaveChanges`, and the guard never sees them. Only the query filter scopes them, and it decides which rows a statement touches. The probe shows that for `ExecuteDelete`, entity by entity, by aiming one at the other tenant's key. `ExecuteUpdate` goes through the same filter, and a pinned test of EF Core covers it. The filter has no say over the values an `ExecuteUpdate` sets, though: one that sets `TenantId` moves the current tenant's rows to another tenant, and no checkpoint catches it. A bulk update has to leave the tenant column alone.
 
 The probe also catches what the rules can't read. A filter that hands the tenant property to a method gets a TGM007 warning at startup, because TenantGuard can't check what the method compares it with, and a probe run shows whether that filter scopes anything.
 
@@ -187,7 +187,7 @@ A skipped row fails the assertion too, since a check that couldn't run proves no
 | --- | --- | --- |
 | Analyzers | Syntax and types: `IgnoreQueryFilters()`, raw SQL the compiler can read, framework filter switches | The EF Core model; what SQL built at runtime contains (reported as TG004) |
 | Model rules | The finished model: tenant properties, filters, indexes, keys, foreign keys, views | Queries and raw SQL; what a static member or method returns (it passes unexamined); what a method does with a tenant property handed to it (a TGM007 warning) |
-| Write guard | Every added, modified and deleted entry in a `SaveChanges` | `ExecuteUpdate`, `ExecuteDelete` and raw SQL; where a row's foreign keys point |
+| Write guard | Every added, modified and deleted entry in a `SaveChanges` | `ExecuteUpdate`, `ExecuteDelete` and raw SQL, including an `ExecuteUpdate` that sets the tenant column; where a row's foreign keys point |
 | Probe | What each tenant can read, find, change and delete through EF Core, per entity type and navigation | Types it can't seed (a skipped row fails); `ExecuteUpdate` (it runs `ExecuteDelete` only); data access outside EF Core |
 
 ## Crossing tenants on purpose

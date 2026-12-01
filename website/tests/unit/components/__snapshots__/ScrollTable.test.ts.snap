@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`ScrollTable > puts the table in a named region that takes keyboard focus 1`] = `
+"<div class="table-scroll" role="group" aria-label="Scrollable table" tabindex="0">
+<table class="astro-bohanqh5">
+<thead>
+<tr>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TGM001</td>
+</tr>
+</tbody>
+</table>
+</div>"
+`;

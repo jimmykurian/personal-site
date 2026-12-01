@@ -4,7 +4,18 @@
  * @author Jimmy Kurian
  * @copyright Copyright (c) 2026 Jimmy Kurian. All rights reserved. See LICENSE.
  */
-// Stands in for a post's rendered MDX body.
+// Stands in for a post's rendered MDX body. Like MDX, it renders a table with the component
+// the page passes for it, or a plain <table> when there is none.
+interface Props {
+  components?: { table?: (props: Record<string, unknown>) => unknown };
+}
+
+const Table = Astro.props.components?.table ?? 'table';
 ---
 
 <p class="fixture-body">Rendered post body.</p>
+<Table>
+  <tbody>
+    <tr><td>Cell</td></tr>
+  </tbody>
+</Table>

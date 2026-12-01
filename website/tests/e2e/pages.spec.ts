@@ -22,7 +22,12 @@ test.describe('every page', () => {
         scrollTo(0, 0);
       });
       await page.waitForLoadState('networkidle');
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      // clientWidth, not innerWidth: a phone zooms out to fit a page that overflows, and
+      // innerWidth grows with it.
+      const overflow = await page.evaluate(() => {
+        const { scrollWidth, clientWidth } = document.documentElement;
+        return scrollWidth - clientWidth;
+      });
 
       // Assert
       expect(response?.status()).toBe(200);

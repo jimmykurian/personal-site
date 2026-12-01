@@ -4,7 +4,7 @@
  * @copyright Copyright (c) 2026 Jimmy Kurian. All rights reserved. See LICENSE.
  */
 
-import { expect, test } from './fixtures';
+import { expect, isPhone, test } from './fixtures';
 
 test.describe('writing', () => {
   test('the archive nav jumps to a year and month', async ({ page }) => {
@@ -51,5 +51,26 @@ test.describe('writing', () => {
     await expect(meta.locator('time').first()).toHaveText('October 17, 2026');
     await expect(meta.locator('.post__tags span').first()).toBeVisible();
     await expect(page.locator('.prose h2').first()).toBeVisible();
+  });
+
+  test('a table wider than the column scrolls in its own region, by keyboard too', async ({ page }) => {
+    test.skip(!isPhone(page), 'the tables fit the column at desktop width');
+
+    // Arrange
+    await page.goto('/writing/ef-core-tenant-isolation-four-checkpoints/');
+    const region = page.getByRole('group', { name: 'Scrollable table' }).nth(1);
+    await region.scrollIntoViewIfNeeded();
+
+    // Act
+    await region.focus();
+    await page.keyboard.press('ArrowRight');
+
+    // Assert
+    await expect(region).toBeFocused();
+    await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
+      0,
+    );
   });
 });

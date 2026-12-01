@@ -6,6 +6,7 @@
  */
 import type { GetStaticPaths } from 'astro';
 import { render } from 'astro:content';
+import ScrollTable from '../../components/ScrollTable.astro';
 import Base from '../../layouts/Base.astro';
 import { formatDate, getPosts, readingMinutes } from '../../lib/posts';
 
@@ -64,7 +65,7 @@ const { title, description, pubDate, updatedDate, tags, canonical, draft } = pos
         }
       </aside>
       <div class="ledger__body prose">
-        <Content />
+        <Content components={{ table: ScrollTable }} />
       </div>
     </div>
   </article>
