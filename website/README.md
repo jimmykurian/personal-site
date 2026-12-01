@@ -156,7 +156,7 @@ src/
   content/               experience, projects, writing, teaching, posts/
   data/site.json         profile, headline, focus areas, credentials, the repository URL
   layouts/Base.astro     head, fonts, header, footer, JSON-LD
-  components/            Header, Footer, Ledger, Icon, PostList, WritingHero, BookRows
+  components/            Header, Footer, Ledger, Icon, PostList, WritingHero, BookRows, ScrollTable
   lib/                   posts, JSON collections in file order, writing, Goodreads
   pages/                 index, writing/, writing/[id], reading, resume, rss.xml, 404
   styles/global.css      tokens, type, layout

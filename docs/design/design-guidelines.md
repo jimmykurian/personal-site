@@ -63,6 +63,7 @@ There's one light theme. Contrast is checked by axe on every page in the end-to-
 | `Ledger.astro` | One ruled section: a small-caps label column and the content |
 | `PostList.astro` | The writing archive, grouped by year, then by month |
 | `WritingHero.astro` | The heading block at the top of the writing pages |
+| `ScrollTable.astro` | A post's table, in a region that scrolls sideways when the table is wider than the column |
 | `BookRows.astro` | The reading list's rows: a group label, title and author, and the rating |
 | `Icon.astro` | Solid brand marks from Simple Icons, plus an envelope drawn to match |
 

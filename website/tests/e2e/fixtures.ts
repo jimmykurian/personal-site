@@ -12,6 +12,8 @@ export const routes = [
   '/writing/',
   '/reading/',
   '/writing/clean-architecture-ddd-cqrs-mediator-dotnet-chatbot/',
+  '/writing/ci-parity-ratchet-github-actions-task-runner/',
+  '/writing/ef-core-tenant-isolation-four-checkpoints/',
   '/privacy/',
 ];
 

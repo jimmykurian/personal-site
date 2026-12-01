@@ -1,0 +1,21 @@
+%% Copyright (c) 2026 Jimmy Kurian. All rights reserved. See LICENSE.
+%% Author: Jimmy Kurian
+sequenceDiagram
+    participant A as Request<br/>as acme
+    participant G as Request<br/>as globex
+    participant EF as EF Core
+    participant C as Model cache
+    participant DB as Database
+    A->>EF: new AppDbContext, first query
+    EF->>C: a cached model?
+    C-->>EF: none yet
+    Note over EF,C: OnModelCreating<br/>runs. The filter<br/>captures a local<br/>holding "acme".
+    EF->>C: cache the model,<br/>keyed by context type
+    EF->>DB: invoices, filtered to acme
+    DB-->>A: acme's invoices
+    G->>EF: new AppDbContext,<br/>a query
+    EF->>C: a cached model?
+    C-->>EF: the cached model
+    Note over EF,C: OnModelCreating<br/>does not run.<br/>The closure still<br/>holds "acme".
+    EF->>DB: invoices, filtered to acme
+    DB-->>G: acme's invoices

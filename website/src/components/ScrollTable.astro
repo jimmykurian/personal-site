@@ -1,0 +1,30 @@
+---
+/**
+ * @file ScrollTable.astro
+ * @author Jimmy Kurian
+ * @copyright Copyright (c) 2026 Jimmy Kurian. All rights reserved. See LICENSE.
+ */
+import type { HTMLAttributes } from 'astro/types';
+
+// A post's table, in a region that scrolls sideways by itself when the table is wider than
+// the column, so the page never does. The region takes focus so the arrow keys can scroll it.
+type Props = HTMLAttributes<'table'>;
+---
+
+{/* A region that scrolls has to take focus, or a keyboard can't scroll it (WCAG 2.1.1). */}
+{/* eslint-disable-next-line astro/jsx-a11y/no-noninteractive-tabindex */}
+<div class="table-scroll" role="group" aria-label="Scrollable table" tabindex="0">
+  <table {...Astro.props}><slot /></table>
+</div>
+
+<style>
+  .table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  /* Inside the region's edge, which clips an outline drawn outside it. */
+  .table-scroll:focus-visible {
+    outline-offset: -2px;
+  }
+</style>

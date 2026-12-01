@@ -61,6 +61,18 @@ describe('post page', () => {
     expect(renderEntry).toHaveBeenCalledWith(entry);
   });
 
+  it('puts a table in the body in its own scrolling region', async () => {
+    // Arrange
+    const entry = post('clean');
+
+    // Act
+    const root = await renderPost(entry);
+
+    // Assert
+    expect(root.querySelector('.prose .table-scroll > table td')!.text).toBe('Cell');
+    expect(root.querySelectorAll('.prose table')).toHaveLength(1);
+  });
+
   it('is an article for link previews, under Writing in the nav', async () => {
     // Arrange
     const entry = post('clean');
