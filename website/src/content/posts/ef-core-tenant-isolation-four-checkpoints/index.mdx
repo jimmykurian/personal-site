@@ -162,7 +162,7 @@ var report = await new TenantIsolationProbe<AppDbContext>(tenant => CreateContex
 report.AssertAllPassed();
 ```
 
-For each entity type with a tenant property, it inserts one row for each tenant, using a context created for that tenant. It then attempts, as each other tenant, to read all rows, Find, bulk Delete, Update and insert a new row with the first tenant's id, and delete the existing row. For each navigation to a type with a tenant property, it sets this to point to the other tenant's row, and checks no rows are returned when using `Include`.
+For each entity type with a tenant property, it inserts one row for each tenant, using a context created for that tenant. It then attempts, as each other tenant, to read all rows, Find, bulk Delete, Update and insert a new row with the first tenant's id, and delete the existing row. For each navigation to a type with a tenant property, it sets this to point to the other tenant's row, and checks no rows from the other tenant are returned when using `Include`.
 
 If using the default level of enforcement, any errors returned by the rules will throw, preventing any rows being inserted. Alternatively, with Enforcement set to Log, these will only be logged, so, for example, an unfiltered `Customer` would be included. From the documentation:
 
