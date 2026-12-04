@@ -1,34 +1,37 @@
 ---
-title: "Implementing Clean Architecture, DDD, CQRS, and the Mediator Pattern in a .NET AI Chatbot Service: A Case Study"
-description: "How my team structured a .NET AI chatbot built on Microsoft Agent Framework so a proof of concept could grow into a production system: Clean Architecture, DDD, CQRS, the source-generated Mediator library, and Mapperly."
+title: "Applying Clean Architecture, DDD, CQRS and Mediator to a .NET AI Chatbot"
+description: "Our approach to allowing a PoC to scale to production, using Clean Architecture, DDD, CQRS, the source-generated Mediator and Mapperly, on top of Microsoft Agent Framework."
 pubDate: 2026-10-17
+updatedDate: 2026-12-04
 tags: [".NET", "Clean Architecture", "DDD", "CQRS", "Mediator", "Mapperly", "Agent Framework", "Cosmos DB"]
 draft: false
 ---
 
 {/* Copyright (c) 2026 Jimmy Kurian. All rights reserved. See LICENSE. Author: Jimmy Kurian. */}
 
-My team in Microsoft Frontier Company built a proof-of-concept AI chatbot as part of a larger effort to explore generative AI for our customers. The agent runs on Microsoft Agent Framework, the open-source .NET and Python SDK that the Semantic Kernel and AutoGen teams built as the successor to both.² The model is hosted on Microsoft Foundry, which used to be called Azure AI Foundry.¹
+My team in Microsoft Frontier Company wanted to build a range of proofs of concept demonstrating various aspects of GenAI to our customers, one of which was an AI Chatbot. We chose to implement our agent using Microsoft Agent Framework, an open source framework and SDK for .NET and Python, developed by the teams behind Semantic Kernel and AutoGen.² The underlying language model was available via an endpoint provided by Microsoft Foundry (formerly Azure AI Foundry).¹
 
-A proof of concept has a way of turning into the production system, so we built this one as if it already was: Clean Architecture for the layering, Domain-Driven Design for the model, CQRS for the use cases, and the Mediator pattern, through the source-generated [Mediator](https://github.com/martinothamar/Mediator) library, to connect them.³ This post goes through how each one shows up in the code and what the combination bought us.
+Assuming that at some point we would want to take this to production, we applied a number of patterns and principles. We used Clean Architecture as an overall guide; DDD to guide the design of the domain objects; CQRS to implement our use cases; and the Mediator pattern, using the source generated implementation, [Mediator](https://github.com/martinothamar/Mediator), to decouple senders from receivers.³ I describe each and give examples from our codebase.
 
-## Why Clean Architecture?
+## Clean Architecture
 
-Clean Architecture is an opinionated way to organize code so that business logic does not depend on the UI or the infrastructure. Robert C. Martin popularized it in *Clean Architecture: A Craftsman's Guide to Software Structure and Design*, and Microsoft Frontier Company has its own take on it in the form of a .NET boilerplate we use to kickstart engagements.⁴ The code is arranged in concentric layers (Presentation, Application, Domain, Infrastructure) and dependencies only point inward, so high-level policy never depends on low-level detail such as a database or a web framework.
+Clean Architecture prescribes a set of rules around the dependencies between parts of the application, to ensure that business rules and policies don't rely on details of, for example, a particular user interface or data store. It was described and popularized by Robert C. Martin. There is a version used at Microsoft Frontier Company, available as boilerplate, from which we start our projects.⁴ As the name implies, the code is divided into a number of "rings", with Presentation and Infrastructure at the outermost, then Application, and finally Domain at the center. All dependencies point towards the center.
 
-In practice the chatbot's core logic lives in the center and the database, the model endpoint and the web API sit at the edges. The payoff is code that is easy to test and infrastructure that can be swapped without touching the core.⁵ In our solution the ASP.NET Core controllers handle HTTP and nothing else; they hand off to the Application layer, where the use-case handlers live. Those handlers depend on interfaces that the Infrastructure layer implements, for persistence and for the agent session store. That inward dependency is the Dependency Inversion principle, and it is the heart of Clean Architecture.
+So for this application, all of the business logic would reside in the inner rings, and the data store, LLM endpoint, and ASP.NET Core to expose the endpoints would be on the periphery. One benefit is that all business logic can easily be unit tested, with no reliance on any external system. Another benefit is that external systems can easily be replaced.⁵ All of the interaction with HTTP is in the controllers, which simply pass requests on to the Application layer. The classes here implement the various use cases of the system and require one or more interfaces, implemented in the Infrastructure layer, to save data and to get and update data related to the current session with the agent. Thus all dependencies are towards the center, implementing Dependency Inversion.
 
-## Why Domain-Driven Design?
+## DDD
 
-Where Clean Architecture says where code goes, Domain-Driven Design (DDD) says what the code should model. Eric Evans laid it out in *Domain-Driven Design: Tackling Complexity in the Heart of Software* and Vaughn Vernon expanded on it in *Implementing Domain-Driven Design*. Vernon's compact definition is developing a Ubiquitous Language within a Bounded Context: developers and domain experts share one vocabulary for the problem, and the software is split into contexts that follow that vocabulary.
+Clean Architecture gives guidelines as to which layer various code should sit in, but not much guidance as to what should be included. DDD aims to ensure that objects model concepts in the real-world problem area. As Vernon summarizes, it involves creating a ubiquitous language to describe the problem area, and dividing it into one or more bounded contexts. All code and discussions with customers relating to each context use the language pertaining to that area.
 
-Our bounded context is conversation management, so the code uses that vocabulary (`ConversationContext`, `ChatHistory`, `ChatTurn`) and keeps the related logic together. The domain data lives in models like `FullChatbotResponse` and `ConversationContext`, which carry what we need to persist or retrieve. Business rules and invariants belong in those models or in the use-case handlers, and nowhere else. Microsoft's microservices guidance makes the same recommendation for complex subsystems and points at Evans and Vernon as the place to start.⁶ For us, DDD thinking produced application commands and queries that line up with the business operations (ask a question, read the history, save the context), with the same names in conversation and in code.
+So all the code relating to managing conversations would use terminology such as `ConversationContext`, `ChatHistory` and `ChatTurn`, and group together related functionality. Various classes (for example `FullChatbotResponse`, `ConversationContext`) model the information we want to save and retrieve. Any "rules" around this data would be expressed as methods on these classes, or as part of a use case. This is also advocated for in the Microsoft documentation for microservices, for areas of significant complexity, recommending starting with the books by Evans and Vernon.⁶ As a result, we ended up with various commands and queries, reflecting the various operations we could perform on conversations, and named appropriately.
 
-## How the solution is laid out
+## Solution structure
 
-The first step was laying the solution out along Clean Architecture lines. There are three layers. API is the presentation layer: controllers, dependency-injection setup, API-specific models, and the Mapperly mappers that turn domain objects into response DTOs. Application holds the use cases: the command and query handlers, the domain model, the agent definition and its tools, prompt instructions, configuration options, and the Mediator pipeline behaviors. Infrastructure holds everything external: the Cosmos DB data store and container providers, the in-memory chat-history and agent-session stores, and the mappers from domain objects to Cosmos documents.
+Following Clean Architecture principles, we therefore split the code into 3 layers. The API layer would include all code specific to implementing the API end points, including the controllers, registering dependencies with the container, models returned from the API and Mapperly-generated mappers. The Application layer contains the various use cases, so the relevant commands and queries and handlers, plus the DDD models, information required to define the agent, including instructions and available tools, various configuration options, and behaviors to run as part of the Mediator pipeline. Finally, all code to interact with external systems in the Infrastructure layer: saving and retrieving data from Cosmos DB; getting and updating information about the current conversation, both in relation to the model and as represented to the user; and mappers to convert to the format stored.
 
-In this PoC the layers are folders inside a single ASP.NET Core project, and the dependency rule is enforced by convention and code review. Splitting them into separate projects is a mechanical next step that lets the compiler enforce the rule; the only wiring change is telling Mediator's source generator which assemblies to scan (its `Assemblies` option). We also kept the domain model inside the Application layer instead of giving it a fourth project. The invariants were simple enough that a separate Domain project would have added ceremony without payoff, and the folder is easy to lift out later.
+As this is only a PoC, all of these "layers" are simply folders under a single ASP.NET Core web application. It would be easy to split into individual projects to enforce the appropriate dependencies, only requiring an additional parameter to the Mediator source generator, specifying the assemblies to search for handlers. We also decided to leave the DDD models under the Application layer. We didn't feel there was sufficient complexity to warrant a separate project, although it would again be easy to move them.
+
+The contents of each folder can be seen below.
 
 ### Figure 1: Application folder structure
 
@@ -61,13 +64,13 @@ chatbot-service
 
 > *Figure 1: Project structure of the chatbot service. Each layer contains only the kinds of classes relevant to its role, and Infrastructure depends on the Application layer through interfaces, never the other way around.*
 
-This organization lets each layer evolve on its own. The API layer knows nothing about the Cosmos DB implementation in Infrastructure; it only talks to abstractions defined in Application, by way of commands and queries sent through the mediator. That inversion is what makes the system testable and lets us swap implementations without touching the use cases.
+As can be seen, each folder only contains the types appropriate to its responsibility. In particular, the stores under Infrastructure implement interfaces defined in Application. So none of the code in the upper layers is aware of, for example, that Cosmos DB is being used to store data. They simply send commands and queries, which are acted upon by appropriate classes.
 
-## CQRS: separating commands from queries
+## Commands and Queries
 
-The use cases themselves follow CQRS (Command Query Responsibility Segregation): reads (queries) and writes (commands) have their own request types and their own handlers. Martin Fowler describes CQRS as using a different model to update information than the model you use to read it.⁷ A query never changes state and a command does not return read data, which keeps each side simple. Greg Young introduced the pattern and Fowler's writing popularized it. Fowler also cautions that for most systems CQRS adds risky complexity, and that warning is fair. Here the split earned its keep: the service has to fetch information (the agent's answer, the chat history) and record new information (the conversation context), and keeping those paths apart made the code easier to follow.
+All use cases are implemented as either commands (that is, they result in some change of state) or queries (to retrieve information). As described by Martin Fowler, who popularized the pattern Greg Young introduced, the idea is to use a different model to update information than the model you use to read it.⁷ So we can be confident that no query will write to the data store, and that no read data will be returned from executing a command. This can therefore simplify each. As Fowler goes on to point out, there are significant downsides and it may well be overkill for many applications. However, we did need to read various information, and update information relating to a conversation, so it seemed useful.
 
-`GetChatResponseQuery` and `GetUpdatedChatHistoryQuery` are the reads; `WriteConversationContextCommand` is the write. With the Mediator library the distinction is part of the type system: queries implement `IQuery<TResponse>`, commands implement `ICommand<TResponse>`, and the handlers implement `IQueryHandler<TQuery, TResponse>` and `ICommandHandler<TCommand, TResponse>`.
+So to answer a user's question we required 2 pieces of information: the response from the model, including information about any calls made to tools available to the agent; and the full history of the conversation. We also needed to save all this information, plus the original question, to the data store. So we have 2 queries, `GetChatResponseQuery` and `GetUpdatedChatHistoryQuery`, and 1 command, `WriteConversationContextCommand`. As can be seen below, with Mediator, commands and queries each implement their own interface (`ICommand<TResponse>` and `IQuery<TResponse>`), as do their respective handlers.
 
 ```csharp
 // Application/Queries/GetChatResponseQuery.cs
@@ -80,7 +83,7 @@ public sealed record GetUpdatedChatHistoryQuery(Guid ConversationId) : IQuery<Re
 public sealed record WriteConversationContextCommand(FullChatbotResponse FullResponse) : ICommand<Result>;
 ```
 
-The controller dispatches the two queries and the command separately. It never references a handler, a repository or the agent; it only sends messages:
+The controller simply creates each and sends it on. It therefore knows nothing about how each of these operations is performed.
 
 ```csharp
 // API/Controllers/ChatBotController.cs
@@ -142,7 +145,7 @@ public sealed class ChatBotController(
 }
 ```
 
-Each message is handled by a different part of the system. The queries gather the data for the response and the command persists the new state. Figure 2 shows the two paths side by side.
+So each aspect of creating the response is implemented elsewhere, as shown below.
 
 ### Figure 2: CQRS flow chart
 
@@ -150,19 +153,15 @@ Each message is handled by a different part of the system. The queries gather th
 
 > *Figure 2: CQRS flow through the chatbot service. One controller and one generated mediator sit at the top, and every message passes through the same logging behavior. The command side (left) changes state: handler, validation, data store, Cosmos DB, and a Result with no data. The query side (right) only reads: each query handler reads from the agent session or the chat-history provider and returns a Result that carries data.*
 
-Query handlers read from in-memory state (the agent session and the chat-history provider, in the current design) or from the database. The command handler always goes through the persistence layer to Azure Cosmos DB. Reads do not affect writes and vice versa, which is the whole idea.
+It can be seen that the queries retrieve information, from the agent and from state currently held in memory, whereas the command saves information to the database. Reads do not affect writes, and vice versa.
 
-## Routing messages with Mediator
+## Mediator
 
-To connect the controller to those handlers we used the Mediator pattern. A mediator encapsulates how messages reach their handlers, so the sender and the handler never reference each other. The controller gets one `IMediator`, sends a command or a query, and the mediator finds and invokes the right handler. Controllers end up very thin, and there is one central place to apply cross-cutting concerns.
+As mentioned above, we use the Mediator pattern so that the sender of a message does not need to know how, or indeed who, will act upon it. All the controller needs to do is send the appropriate message to an instance of `IMediator`. It will then invoke the relevant handler. So the controllers are very simple, and any general processing can be added to apply to all messages.
 
-### Why not MediatR
+There are a number of implementations available. The most well-known, and used in the Microsoft documentation, is MediatR.⁸ However, as of July 2025 this, along with AutoMapper, is dual licensed: the Reciprocal Public License 1.5, or a paid commercial license. A free Community edition covers companies under $5 million in annual revenue, non-profits under $5 million in annual budget, classroom use and non-production environments.⁹ A PoC would qualify, but most of our clients are above that line and we wanted to be able to take this to production. So we looked for alternatives.
 
-The obvious choice is Jimmy Bogard's MediatR, which is the library Microsoft's own microservices guidance uses to illustrate the pattern.⁸ In July 2025 MediatR and AutoMapper moved to a dual license: Reciprocal Public License 1.5, or a paid commercial license from Lucky Penny Software.⁹ There is a free Community edition, but only for organizations under $5 million in annual revenue, non-profits, classroom use and non-production environments. Most of our clients are above that line, so we looked elsewhere.
-
-Martin Othamar's [Mediator](https://github.com/martinothamar/Mediator) keeps a MediatR-like API on purpose, is MIT licensed, and is built on a C# source generator with no runtime reflection.³ The generator emits the `IMediator` implementation and the `AddMediator` registration for every handler it finds, so there is no assembly scanning at startup and the output works under Native AOT. It also runs diagnostics: a query with no handler, or two handlers for the same command, is a compiler warning. And the hot path allocates less, because handlers return `ValueTask<TResponse>`, registration defaults to singleton lifetime, and the pipeline delegate passes the message and cancellation token through without capturing closures.
-
-The library ships as two packages. `Mediator.SourceGenerator` goes in the outermost executable project (our API) and `Mediator.Abstractions` goes wherever messages and handlers are defined. Registration is one call in `Program.cs`, and pipeline behaviors are declared there:
+Mediator has a very similar interface to MediatR, and is MIT licensed.³ The main difference is that it relies on a source generator to create a class implementing `IMediator`, and the relevant extension method to add to the service collection. So it will generate code for all commands and queries found, and issue warnings for, for example, a query with no associated handler, or multiple handlers for the same command. As no assemblies are scanned at startup, the output also works under Native AOT. It also has various performance benefits: all methods return `ValueTask`; services are registered as singletons by default; and no extra objects created to pass the message and Cancellation Token to the next item in the pipeline. It is supplied as 2 NuGet packages; the source generator should be referenced by the top-level project only, while all projects containing messages and handlers reference the Abstractions package. We register it, and specify the pipeline behaviors, as below.
 
 ```csharp
 // Program.cs (excerpt)
@@ -176,7 +175,7 @@ builder.Services.AddMediator(options =>
 });
 ```
 
-The mediator cuts the coupling between the API layer and the business logic. `ChatBotController` knows that persisting context means sending a `WriteConversationContextCommand`; it has no idea `CosmosDataStore` exists or what validation runs. The pipeline is also where cross-cutting concerns go. Microsoft's guidance makes the same point about logging, auditing and caching,⁸ and in our case one open-generic behavior logs every message in the system:
+So as can be seen, the controller is completely unaware of the various classes which act on each message. For example, it knows that to save information about the current state of a conversation it needs to send a `WriteConversationContextCommand` message, but knows nothing about validation performed or where the data is saved. Any "general" processing to apply to all messages can be implemented as a behavior. This could include, for example, logging, adding audit information, applying caching, as suggested by Microsoft.⁸ We currently only have one behavior, to log all messages.
 
 ```csharp
 // Application/Pipeline/RequestLoggingBehavior.cs
@@ -198,9 +197,9 @@ public sealed class RequestLoggingBehavior<TMessage, TResponse>(
 }
 ```
 
-Controller constructors stay small too. The controller takes one `IMediator`, a logger and the host environment, which is the Single Responsibility Principle at work: the controller's job is HTTP and the mediator handles delegation. When Jimmy Bogard reviewed Microsoft's guide he pointed out that the request-in, response-out shape gives you a clean window for testing each use case in isolation.⁸ Our handler-level tests bore that out.
+As a side benefit, the controllers only require very few parameters. Ours takes the mediator, plus logger and environment. So it adheres to the Single Responsibility Principle, leaving all other actions to other classes. One of the benefits pointed out by Jimmy Bogard, when reviewing the Microsoft article, was that this makes it easy to write tests around each individual operation.⁸ We found this very useful.
 
-Figure 3 traces the write path end to end. A client calls `POST /chatbot/ask`, and after the two queries the controller creates a `WriteConversationContextCommand` and passes it to `IMediator.Send`. The generated mediator invokes `WriteConversationContextCommandHandler.Handle`, which validates the command and calls `ICosmosDataStore` to persist the context. The data store maps the domain object to a Cosmos document and writes it. Control returns up the chain and the API responds with HTTP 200. No component knows the inner workings of the next one.
+So Figure 3 shows all the classes involved when saving information about a conversation. Once the 2 queries have been executed, and a `FullChatbotResponse` object created, the controller sends a `WriteConversationContextCommand`. This results in the appropriate method being called on the generated implementation of `IMediator`. This in turn calls the relevant method on the handler, applying any behaviors. The handler will validate the object, and if valid call the appropriate interface method to save to the database. The implementation will map to the relevant object and call the appropriate method on the Cosmos library. Once completed, each class returns control, eventually resulting in a 200 response being returned to the client. None of the classes know the implementation details of the next class in the chain.
 
 ### Figure 3: Mediator sequence diagram for the write path
 
@@ -208,15 +207,13 @@ Figure 3 traces the write path end to end. A client calls `POST /chatbot/ask`, a
 
 > *Figure 3: Sequence diagram for a WriteConversationContextCommand. The controller hands the command to the mediator, which invokes the matching handler. The handler validates, talks to Cosmos DB through the Infrastructure layer, and returns a Result up the chain. The controller never depends on the handler, and the handler never depends on Cosmos DB beyond the interface it uses.*
 
-Adding a feature (say, a query that returns analytics about conversations) means adding a query and a handler and exposing an endpoint. The existing flows stay untouched. Each message type is self-contained, reads and writes are not intertwined, and there is room for a separate read store or for notification handlers that react when a command completes, without disturbing the basic shape of the application.
+So to add, say, the ability to query various statistics about conversations, we would simply add 1 or more queries and handlers, and an endpoint or endpoints. It would have no impact on existing functionality. We could also add further read stores, and other handlers triggered upon completion of various commands.
 
-## Mapping at the edges with Mapperly
+## Mapping objects
 
-A mediator keeps the layers from knowing about each other, but data still has to cross the boundaries, and each boundary has its own shape: API response models, domain objects, Cosmos documents. We use [Mapperly](https://github.com/riok/mapperly) for that, a source generator for object mapping under the Apache 2.0 license.¹⁰ (AutoMapper went commercial alongside MediatR in July 2025, so the same reasoning applies.⁹)
+Obviously we need to map objects as they pass between each layer. So we need objects to return to the caller of the API; DDD models; and objects in a format suitable for the data store. To map between these we use [Mapperly](https://github.com/riok/mapperly), again a source generator, under the Apache 2.0 license.¹⁰ So as with Mediator, all the required code is generated and available to inspect, with no reflection. We simply specify a class, marked appropriately, and the required methods. The generator will create the code to map properties of the same name, and warn if there are properties it cannot map.
 
-Mapperly fits for the same reason Mediator does. The mapping code is generated at build time, it has no reflection in it, and you can open the generated file and read what it does. You declare a partial mapper class and the mapping methods you want, and the generator fills them in by matching member names. A member with no counterpart shows up as a build-time diagnostic.
-
-Mappers sit at the two edges where shapes differ. The API layer maps the domain aggregate to response DTOs:
+So as shown below, we have mappers in the API layer, to create objects to return from the API, with different levels of detail depending on environment.
 
 ```csharp
 // API/Mapping/ChatbotResponseMapper.cs
@@ -233,7 +230,7 @@ public static partial class ChatbotResponseMapper
 }
 ```
 
-The Infrastructure layer maps the domain `ConversationContext` to the document shape Cosmos DB stores, so the domain model never carries persistence attributes:
+Similarly, a mapper under Infrastructure to create the object to save to Cosmos DB. So none of our DDD models need to include attributes relevant to that store.
 
 ```csharp
 // Infrastructure/Mapping/ConversationContextDocumentMapper.cs
@@ -247,11 +244,11 @@ public partial class ConversationContextDocumentMapper
 }
 ```
 
-Composition is a different job and we kept it out of the mappers. Assembling a `FullChatbotResponse` from an answer, a chat history and captured tool context is domain logic with three inputs, so it lives in a factory method, `FullChatbotResponse.Create`, that a reader can follow without opening a mapper configuration.
+We didn't want to use a mapper to create a `FullChatbotResponse` object, as this involved combining information from 3 sources, and so felt this was "business logic" better suited to a method on the class itself.
 
-## Running the agent on Agent Framework
+## Defining and running the agent
 
-The agent is defined once, in the composition root, and injected as an `AIAgent` wherever a handler needs it. Agent Framework wraps a chat client from the model provider (here Azure OpenAI on Microsoft Foundry) with instructions and the tools the agent may call. Tools are plain C# methods exposed through `AIFunctionFactory`, the role plugins played in Semantic Kernel:
+As shown below, we register a single instance of the agent. This simply wraps a client to communicate with the relevant model, with instructions and any tools. So tools are simply methods we want to make available, created using `AIFunctionFactory`. These are equivalent to "plugins" when using Semantic Kernel.
 
 ```csharp
 // Program.cs (excerpt)
@@ -279,7 +276,7 @@ builder.Services.AddSingleton<ConversationContextDocumentMapper>();
 builder.Services.AddSingleton<ICosmosDataStore, CosmosDataStore>();
 ```
 
-Multi-turn state lives in an `AgentSession`. Without one, each `RunAsync` call is stateless; with one, the agent carries the conversation forward. We put the session behind an `ISessionStore` abstraction in the Application layer so the handler does not care where sessions live:
+To maintain information between calls to the model we need to pass an instance of `AgentSession`. If we don't, each call will have no knowledge of previous interactions. We abstract away getting and updating this, defining an interface as below.
 
 ```csharp
 // Application/Agents/ISessionStore.cs
@@ -291,7 +288,7 @@ public interface ISessionStore
 }
 ```
 
-The query handler that answers a question is short. It resolves the session, runs the agent, saves the session, records the turn in our own chat history, and returns the answer along with any tool-call results captured from the run:
+So the handler to answer a question simply gets the current session, passes it, and the question, to the agent; updates the session; adds the question and answer to our representation of the conversation history; and returns the answer, plus any information about tools called.
 
 ```csharp
 // Application/Queries/GetChatResponseQueryHandler.cs
@@ -329,21 +326,21 @@ public sealed class GetChatResponseQueryHandler(
 }
 ```
 
-The handler touches two framework types, `AIAgent` and `AgentSession`, and nothing from HTTP or Cosmos DB. Swapping the model, the host or the session store is an Infrastructure change.
+So this class only knows about 2 classes specific to Agent Framework. It knows nothing about any other external dependency, such as HTTP or the database. So any changes to, for example, where or how the model is hosted would be contained within Infrastructure.
 
-## The write path, step by step
+## Writing information to the database
 
-To make this concrete, here is the WriteConversationContext operation from start to finish. This is where, after generating a response, we persist the conversation context (the question, the answer, the updated chat history and any tool context) to the database.
+So to summarize what happens when we want to save information relating to the current state of a conversation:
 
-1. The controller calls `mediator.Send(new WriteConversationContextCommand(fullResponse), cancellationToken)`. The `fullResponse` holds the assembled conversation data.
-2. The generated mediator dispatches the command to `WriteConversationContextCommandHandler`, which implements `ICommandHandler<WriteConversationContextCommand, Result>`. The dispatch is a direct call emitted by the source generator, with no reflection lookup, and any configured pipeline behaviors (our logging behavior) run around it.
-3. The handler validates the command with FluentValidation. The command type carries a nested `Validator` class with its rules, for example required fields on `FullChatbotResponse`. If validation fails, the handler logs the errors and returns a failed `Result`, which flows back through the mediator to the controller.
-4. If validation passes, the handler writes to the database through the `ICosmosDataStore` interface defined in Application. The call sits in a try/catch; an exception is logged and becomes a failed `Result`, and success returns `Result.Ok()`.
-5. `CosmosDataStore`, the Infrastructure implementation, maps the domain `ConversationContext` to a `ConversationContextDocument` with Mapperly and calls the Cosmos DB SDK's `CreateItemAsync` with the conversation ID as the partition key. Success is logged; failure throws so the handler can turn it into a `Result`.
-6. Control returns to the handler, which returns `Result.Ok()`, which the mediator returns to the controller.
-7. The controller checks the result. On success it logs the persisted context ID and returns the HTTP response, the full detail in development and only the answer otherwise. On failure it returns a 500.
+1. The controller creates a `WriteConversationContextCommand` containing all relevant information, and sends this to the mediator.
+2. This invokes the relevant method of the generated class, which will apply any behaviors, and call the `Handle` method of the relevant handler.
+3. This validates the information passed. The command includes a nested `Validator` class, using FluentValidation, containing relevant rules. If this fails, log the errors, and return a failed result.
+4. If validation passes, attempts to save the information, catching any exception, logging, and returning a failed result.
+5. This calls the appropriate method of the implementation of `ICosmosDataStore`. This maps to the appropriate object, and attempts to create an item in the relevant container, using the Conversation Id as partition key. Logs success, throws any exception.
+6. Returns a successful result if no exception.
+7. The controller logs and returns appropriate information, or 500 if unsuccessful.
 
-Here is the handler (steps 3 and 4) and the Cosmos DB write (step 5):
+So the code for the handler, and to save to Cosmos DB, is as below.
 
 ```csharp
 // Application/Commands/WriteConversationContextCommandHandler.cs
@@ -378,7 +375,7 @@ public sealed class WriteConversationContextCommandHandler(
 }
 ```
 
-The handler makes no business decisions beyond validation; it orchestrates. If saving a conversation had complex invariants they would live in the domain model and the handler would call into it. That is the DDD split: the handler is Application-layer code and defers to the domain for anything heavy.⁸ It also depends on an interface and never on a Cosmos client, which is dependency inversion in practice; the implementation arrives through DI. Returning a `Result` (from the [FluentResults](https://github.com/altmann/FluentResults) library) in place of an exception lets the controller treat success and failure the same way.
+So again, no "business" logic in the handler, just ensuring the data is valid, then delegating to another class. If there were various rules around saving information about a conversation, these would be implemented as methods of the relevant class or classes, called from the handler.⁸ All we know is that we want to save via an implementation of `ICosmosDataStore`, with the actual implementation registered in the DI container. And rather than throwing exceptions, we return a suitable result object (using the [FluentResults](https://github.com/altmann/FluentResults) library), so the caller can deal with success or failure.
 
 ```csharp
 // Infrastructure/Persistence/Cosmos/CosmosDataStore.cs
@@ -425,37 +422,29 @@ public sealed class CosmosDataStore(
 }
 ```
 
-This is the Infrastructure layer. The store maps the context to a document and inserts it with the Cosmos DB SDK. The write is insert-only: every call creates a new item, and the conversation ID is the partition key so all contexts for a conversation live together. Logging and metrics are ancillary but we wanted them from day one. If the write fails (a connectivity issue, say), we log, tag the activity, and rethrow for the handler, which translates it into an HTTP 500 at the controller.
+The actual class to save to the database maps and saves the object, plus logs and records some performance metrics. We simply always create a new item, with its own unique id, using the Conversation Id as partition key. We therefore log all interactions with a conversation, and never update an existing item. As discussed below, this has some implications. We would log and throw any exception, resulting in a 500 being returned.
 
-One choice matters later: we never update an existing record. Combined with CQRS, that means we append to the conversation log and leave earlier entries alone, which has consequences for concurrency and for future queries. More on that next.
+## Other considerations
 
-## Decisions along the way
+### Current storage of conversation information
 
-### Where a conversation lives
+As discussed, we currently hold information about a conversation in 3 places. First, the session passed to the model, currently held in memory. Second, our own representation of the history of the conversation, again currently held in memory. Third, all this information plus details of any tools called, saved to the database after each interaction. In a "real" application we would want to reduce this. However, the session can be serialized and deserialized (`agent.SerializeSessionAsync(session)` and `agent.DeserializeSessionAsync(state)`), so we could easily implement an alternative `ISessionStore` to save to Cosmos DB. We could then also read from there to answer queries about the history. Alternatively, there is the option of using the agent service provided by Microsoft Foundry to store and manage this information. In either case we would expect to only need to change Infrastructure, plus add appropriate queries.
 
-A conversation currently lives in three places. Agent Framework keeps the model-facing conversation in an `AgentSession`, which the PoC holds in memory behind `ISessionStore`. Our own `IChatHistoryProvider`, also in memory, keeps the domain-level record of questions and answers that the API returns. And the `ConversationContext` written to Cosmos DB after every turn is the durable snapshot: full history plus the tool context needed to pick the conversation back up later. That is one more copy than a production system should carry.
+### Concurrent updates
 
-The consolidation path is already open. Agent Framework can serialize a session to JSON and restore it (`agent.SerializeSessionAsync(session)` and `agent.DeserializeSessionAsync(state)`), so a Cosmos-backed `ISessionStore` can persist session state next to the context document, and the chat-history query can read from the same store. Microsoft Foundry's agent service can also hold the conversation server-side. Either way the swap is an Infrastructure change plus a new query handler. The controller and the other handlers do not move, because they depend on abstractions and on CQRS messages.
+There are various ways we could end up reading "old" information, or overwriting information updated by another process. Firstly, we don't start any operation without waiting for it to finish, so by the time we return a response to the user we know if the relevant operations have succeeded. And we only ever create new items, so cannot overwrite another update. So if 2 questions were asked "simultaneously" we would end up with 2 entries. We rely on the consistency level set for our Cosmos DB account for other scenarios. By default this is Session, meaning any reads following a write, from the same "client", will return at least that value.¹¹ We could set Strong, if required. Currently we only read conversation history from in-memory objects, updated as each request is processed. So we cannot read "stale" values from the database. If we started reading sessions from the database, each interaction would be assigned a unique id, and we would only ever append. If we did want to update any items we could use optimistic concurrency, with ETags.
 
-### Race conditions
+### Logging and tracing
 
-Could the design read stale data or overwrite concurrent updates? A few choices keep that risk low. Each command is handled synchronously to completion: when the controller awaits `Send`, it does not continue until the handler and the database write finish, and nothing is fire-and-forget, so by the time we respond to the client the write has succeeded or failed. Writes are insert-only, so there is no upsert to conflict with another update; every question produces a new context entry with a unique ID, and two writes for the same conversation arriving close together produce two records, not a lost update.
+As all messages go via the mediator, it is easy to add general logging. In addition, each level logs relevant information. For example, the controller logs details of incoming requests, handlers log if validation fails and any exceptions, and the data store logs reads and writes. As can be seen above we also create activities and record some metrics for database calls. The mediator can also generate metrics and traces, so we also get a distribution of the time taken to process each type of message.³
 
-Cosmos DB's consistency model covers the rest. Strong consistency offers a linearizability guarantee, and the account default, Session consistency, guarantees read-your-writes within a session.¹¹ If a handler ever needs to read a context immediately after writing it (not in the current flow), it will see the latest committed version. The read side currently pulls chat history from in-process state that is updated sequentially per request, and the write side appends to the database, so a stale database read cannot corrupt the user-facing response. When sessions move to Cosmos DB, each message will keep a unique ID and will only ever be added, never updated, so the same reasoning holds. Optimistic concurrency with ETags is there if a true update ever becomes necessary.
+### Further development
 
-### Observability
+It seems fairly easy to extend the functionality. For example, allowing multiple conversations per user, adding further information about each interaction, making further functions available to the agent. All would simply be new queries, and possibly commands. Any further "rules" would be added as methods to appropriate classes, or to relevant commands. Further functions available to the agent would simply be added to the list registered. So again the combination of DDD and CQRS encourages thinking in terms of operations that can be performed on various objects.
 
-Routing everything through the mediator made observability cheap. One pipeline behavior logs every message. Each layer logs its own part: the controller at request level, handlers on validation and errors, the data store on database operations. `ActivitySource` and metrics in `CosmosDataStore` record database performance. Mediator can also emit OpenTelemetry-conformant metrics and traces for every message it dispatches, configured on the same options object, which gave us a per-message histogram for free.³
+## Conclusion
 
-### Adding features later
-
-New features (multiple chat sessions, extra metadata per turn, a new tool for the agent) slot in without touching unrelated code. A new query is a new type and a new handler. A new business rule, say a cap on conversation length, goes in a domain service or the relevant handler and has no effect on the read models. A new tool is a C# method added to the agent's tool list. DDD and CQRS together push you to think in use cases and aggregates, which maps well to how features arrive.
-
-## What it bought us
-
-The PoC showed that this architecture can carry an AI-driven application into production. API, Application and Infrastructure evolve on their own cadence, so engineers working on conversational logic could proceed independently of those working on the Foundry integration or on persistence. CQRS and the mediator gave us one pipeline for every interaction, and because Mediator and Mapperly are source generators, the wiring between layers is checked by the compiler before the app ever starts.
-
-It also gave us confidence that the design will hold as the chatbot grows. Changing the model, the hosting platform or how conversation state is stored is an Infrastructure change behind an interface. A team moving from Semantic Kernel to Agent Framework, for example, would touch the handler that runs the agent and nothing else. Handler-level tests (send a message, assert on the result) gave us fast, isolated coverage of each use case, and clear boundaries meant people could work on different parts without stepping on each other. The habit that carries to any AI-assisted system is treating the model call as one more piece of infrastructure behind an interface, with the domain and the read and write paths kept out of its way.
+So I think this demonstrates it is feasible to develop a "production" quality application, making heavy use of an AI model. Each area can develop independently, so we could have multiple developers working on various aspects of interacting with the model, and others developing the various integrations. All interactions go via one common path, and much of the "plumbing" is generated at compile time. I also feel confident it would be easy to extend, and contain changes. For example, all changes required for a team moving from Semantic Kernel to Agent Framework would be within the one class running the agent. And as discussed easy to write tests around each individual command and query. I think the key takeaway would be to treat interaction with the model as just another external dependency, and keep the domain model, and reading and writing data, out of its way.
 
 ## References
 
