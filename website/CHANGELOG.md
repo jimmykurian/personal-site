@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/jimmykurian/personal-site/compare/website-v1.5.0...website-v1.5.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **writing:** revise the Clean Architecture, ci-parity and TenantGuard posts ([#63](https://github.com/jimmykurian/personal-site/issues/63)) ([abf0908](https://github.com/jimmykurian/personal-site/commit/abf0908f7e2835073859f23998059df2dc141612))
+
 ## [1.5.0](https://github.com/jimmykurian/personal-site/compare/website-v1.4.4...website-v1.5.0) (2026-12-01)
 
 
