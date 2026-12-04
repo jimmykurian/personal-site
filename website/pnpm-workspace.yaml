@@ -22,8 +22,11 @@ overrides:
   # GHSA-333x-w4r6-6crp, GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr and GHSA-xhq7-xmqj-769h, via
   # ajv (eslint-plugin-tsdoc, commitlint and others).
   'fast-uri@<3.1.9': '^3.1.9'
-  # GHSA-474x-hrwr-fgx4, via @astrojs/rss (^5.5.7), which the lockfile had resolved to 5.11.2.
-  'fast-xml-parser@<5.12.0': '^5.12.0'
+  # GHSA-474x-hrwr-fgx4 and GHSA-7cfw-w2rf-f3jc, via @astrojs/rss (^5.5.7), which the lockfile
+  # had resolved to 5.12.0.
+  'fast-xml-parser@<5.12.1': '^5.12.1'
+  # GHSA-hrxw-jjj6-2g2j and GHSA-qm7q-q8h9-jg8q, via posthog-js.
+  'dompurify@<3.5.0': '^3.5.0'
   # GHSA-3g3m-2fjr-6pw4 (glob) and GHSA-g3hv-75wg-m249 (minimatch), fixed only in glob 14 and
   # minimatch 11. Within those, glob 14.0.6 fixes GHSA-qxr8-q827-836c, and minimatch 11.0.8 fixes
   # GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75. glob 13 (v8r) and 10 (@npmcli/map-workspaces, via alex) use the named promise
@@ -60,8 +63,7 @@ overrides:
 # has its reason in .config/linters/osv-scanner.toml, which ignores it for OSV-Scanner too.
 # Remove each once a fix ships.
 auditConfig:
-  ignoreGhsas:
-    - GHSA-ghv9-86vm-4v8m # cross-spawn, Windows only; the fix is too new for the local package feed
+  ignoreGhsas: []
 
 # Dependencies a package uses but doesn't declare.
 # @astrojs/astro2tsx (via @astrojs/check) declares @emnapi/core but not the @emnapi/runtime its
