@@ -58,7 +58,11 @@ test.describe('writing', () => {
 
     // Arrange
     await page.goto('/writing/ef-core-tenant-isolation-four-checkpoints/');
-    const region = page.getByRole('group', { name: 'Scrollable table' }).nth(1);
+    const regions = page.getByRole('group', { name: 'Scrollable table' });
+    // Which table is too wide for a phone depends on the post's wording, so find it by its overflow.
+    const wide = await regions.evaluateAll((els) => els.findIndex((el) => el.scrollWidth > el.clientWidth));
+    expect(wide, 'the post has a table wider than the column').toBeGreaterThanOrEqual(0);
+    const region = regions.nth(wide);
     await region.scrollIntoViewIfNeeded();
 
     // Act
@@ -68,7 +72,6 @@ test.describe('writing', () => {
     // Assert
     await expect(region).toBeFocused();
     await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-    expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
       0,
     );
