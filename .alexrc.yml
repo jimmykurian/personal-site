@@ -42,4 +42,9 @@ allow:
   - easy
   - simple
   - obvious
+  - straightforward
+  - of-course
+  - clearly
   - he-she
+  # "Fire and forget", the name for starting an operation without awaiting it (a post).
+  - fire
