@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.2](https://github.com/jimmykurian/personal-site/compare/website-v1.5.1...website-v1.5.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** patch vite, css-what, minimatch and semver for open advisories ([#66](https://github.com/jimmykurian/personal-site/issues/66)) ([d96b81c](https://github.com/jimmykurian/personal-site/commit/d96b81cd8e431de0625b9a1e6debd850223560f9))
+
 ## [1.5.1](https://github.com/jimmykurian/personal-site/compare/website-v1.5.0...website-v1.5.1) (2026-12-04)
 
 
