@@ -4,9 +4,9 @@
 name: Lockfile
 
 # Temporary: regenerates website/pnpm-lock.yaml against registry.npmjs.org for this branch's
-# vite, css-what and minimatch overrides and its node-html-parser bump, and uploads it as an
+# vite, css-what, minimatch and semver overrides and its node-html-parser bump, and uploads it as an
 # artifact to commit by hand (signed). Removed before merge.
-# cspell:ignore minimatch vite
+# cspell:ignore minimatch semver vite
 on:
   push:
     branches: [fix/deps-vite-css-what-minimatch]
@@ -43,7 +43,7 @@ jobs:
         run: |
           pnpm install --lockfile-only --registry https://registry.npmjs.org/
           pnpm dedupe --registry https://registry.npmjs.org/
-          pnpm why vite css-what minimatch node-html-parser --depth 1
+          pnpm why vite css-what minimatch semver node-html-parser --depth 1
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
