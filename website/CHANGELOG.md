@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.3](https://github.com/jimmykurian/personal-site/compare/website-v1.5.2...website-v1.5.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** patch domutils, es-toolkit and postcss-selector-parser for open advisories ([#69](https://github.com/jimmykurian/personal-site/issues/69)) ([b355565](https://github.com/jimmykurian/personal-site/commit/b3555655c4fa97bdfcfe8fc6f38a84800eec56c2))
+
 ## [1.5.2](https://github.com/jimmykurian/personal-site/compare/website-v1.5.1...website-v1.5.2) (2026-12-22)
 
 
