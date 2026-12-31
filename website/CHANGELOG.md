@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.4](https://github.com/jimmykurian/personal-site/compare/website-v1.5.3...website-v1.5.4) (2026-12-31)
+
+
+### Bug Fixes
+
+* **content:** put the military awards in order of precedence ([#71](https://github.com/jimmykurian/personal-site/issues/71)) ([c97e011](https://github.com/jimmykurian/personal-site/commit/c97e011644c342b5028ba8dcbabb7ba9298491c5))
+* **deps:** patch ws, js-yaml, glob and minimatch for open advisories ([#72](https://github.com/jimmykurian/personal-site/issues/72)) ([a630585](https://github.com/jimmykurian/personal-site/commit/a63058567f19bc940284c5b18e0b12a2032c9021))
+
 ## [1.5.3](https://github.com/jimmykurian/personal-site/compare/website-v1.5.2...website-v1.5.3) (2026-12-28)
 
 
