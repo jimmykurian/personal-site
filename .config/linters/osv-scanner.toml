@@ -27,3 +27,28 @@ version = "5.1.9"
 ecosystem = "npm"
 vulnerability.ignore = true
 reason = "GHSA-g3hv-75wg-m249: no fix callable by glob 8 (unified-engine 10, via alex); patterns are our own"
+
+# Four glob and minimatch advisories whose fixes the lockfile can't take yet. minimatch 11.0.23
+# and 11.0.25 and @isaacs/nonrecursive-glob-match 1.1.11 (which minimatch 11 requires) are under
+# eight days old, the minimum age for a release here, and glob's fixes are only in glob 15. All
+# three run only in dev tools (ESLint, v8r, TypeDoc and alex), on patterns and folders this repo
+# writes. Each ignore lapses on the date given, so the scan fails again until the fix is taken.
+[[IgnoredVulns]]
+id = "GHSA-69rp-mmxg-f33g"
+ignoreUntil = 2027-01-15
+reason = "minimatch 11.0.23 and @isaacs/nonrecursive-glob-match 1.1.11 are under eight days old; patterns are our own"
+
+[[IgnoredVulns]]
+id = "GHSA-p9q2-3w37-w9wr"
+ignoreUntil = 2027-01-15
+reason = "minimatch 11.0.25 is under eight days old; patterns are our own"
+
+[[IgnoredVulns]]
+id = "GHSA-ph72-6qx5-m2gq"
+ignoreUntil = 2027-01-15
+reason = "fixed only in glob 15; no dev tool here globs with includeChildMatches off on untrusted folders"
+
+[[IgnoredVulns]]
+id = "GHSA-w4g8-mp59-hhc3"
+ignoreUntil = 2027-01-15
+reason = "fixed only in glob 15.0.14, under eight days old; ignore patterns and folders are our own"
