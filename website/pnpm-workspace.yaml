@@ -30,24 +30,33 @@ overrides:
   # GHSA-3g3m-2fjr-6pw4 (glob) and GHSA-g3hv-75wg-m249 (minimatch), fixed only in glob 14 and
   # minimatch 11. Within those, glob 14.0.6 fixes GHSA-qxr8-q827-836c, minimatch 11.0.8 fixes
   # GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75, and minimatch 11.0.10 fixes
-  # GHSA-3924-r96c-gp9w. glob 13 (v8r) and 10 (@npmcli/map-workspaces, via alex) use the named
+  # GHSA-3924-r96c-gp9w. glob 14.0.9 fixes GHSA-hp5p-9wvv-f553 and GHSA-c2rc-mfgr-7g6v, and
+  # minimatch 11.0.14 fixes GHSA-x3pc-7mcg-p4r2. Four more (GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3,
+  # GHSA-69rp-mmxg-f33g and GHSA-p9q2-3w37-w9wr) are ignored until their fixes are eight days old,
+  # in .config/linters/osv-scanner.toml. glob 13 (v8r) and 10 (@npmcli/map-workspaces, via alex) use the named
   # promise API glob 14 keeps, and glob 14 itself requires minimatch 11. minimatch moves to 11 only for
   # the consumers below, which call minimatch() or Minimatch#match(). TypeDoc called
   # Minimatch#matchOne(), which minimatch 11 made private, so it's patched (patchedDependencies,
   # below) to call Minimatch#match() instead. glob 7 and 8 stay on minimatch 3 and 5, since they
   # call it as a function. Those are ignored in .config/linters/osv-scanner.toml.
-  'glob@>=9 <14.0.6': '^14.0.6'
-  'eslint>minimatch': '^11.0.10'
-  '@eslint/config-array>minimatch': '^11.0.10'
-  '@typescript-eslint/typescript-estree>minimatch': '^11.0.10'
-  'eslint-plugin-jsx-a11y-x>minimatch': '^11.0.10'
-  'v8r>minimatch': '^11.0.10'
-  '@npmcli/map-workspaces>minimatch': '^11.0.10'
-  'typedoc>minimatch': '^11.0.10'
-  'minimatch@>=11 <11.0.10': '^11.0.10' # glob 14 (^11.0.2), which the lockfile held at 11.0.9
-  # GHSA-37g9-w4hg-h9qr, via @lhci/cli > lighthouse (ws 7) and its puppeteer-core (ws 8).
-  'ws@>=7 <7.5.14': '^7.5.14'
-  'ws@>=8 <8.23.0': '^8.23.0'
+  'glob@>=9 <14.0.9': '^14.0.9'
+  'eslint>minimatch': '^11.0.14'
+  '@eslint/config-array>minimatch': '^11.0.14'
+  '@typescript-eslint/typescript-estree>minimatch': '^11.0.14'
+  'eslint-plugin-jsx-a11y-x>minimatch': '^11.0.14'
+  'v8r>minimatch': '^11.0.14'
+  '@npmcli/map-workspaces>minimatch': '^11.0.14'
+  'typedoc>minimatch': '^11.0.14'
+  'minimatch@>=11 <11.0.14': '^11.0.14' # glob 14 (^11.0.8), which the lockfile held at 11.0.13
+  # GHSA-37g9-w4hg-h9qr, GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-25qv-j4h4-x525 and
+  # GHSA-8862-65x6-997w, via @lhci/cli > lighthouse (ws 7) and its puppeteer-core (ws 8).
+  'ws@>=7 <7.5.16': '^7.5.16'
+  'ws@>=8 <8.23.4': '^8.23.4'
+  # GHSA-2xrw-5p2q-h55j, via @lhci/utils (js-yaml 3) and cosmiconfig, v8r and textlint's
+  # formatter (js-yaml 4), all with ranges that already allow the fix; the lockfile held the old
+  # ones.
+  'js-yaml@>=3 <3.15.3': '^3.15.3'
+  'js-yaml@>=4 <4.3.3': '^4.3.3'
   # GHSA-p4f5-76q4-ffq7, via astro (^8.3.5) and vitest.
   'vite@>=8.3.0 <8.3.7': '^8.3.7'
   # GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff and GHSA-4x64-245j-54h4, fixed only in css-what
