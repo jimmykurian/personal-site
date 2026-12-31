@@ -145,6 +145,10 @@ jobs:
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: low
+          # GHSA-69rp-mmxg-f33g: the fix (@isaacs/nonrecursive-glob-match 1.1.11) is under eight
+          # days old. Remove with its ignore in .config/linters/osv-scanner.toml, which lapses.
+          # cspell:ignore isaacs mmxg nonrecursive
+          allow-ghsas: GHSA-69rp-mmxg-f33g
       - id: licenses
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: task lint:licenses
