@@ -145,6 +145,11 @@ jobs:
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: low
+          # The four glob and minimatch advisories whose fixes are under eight days old or only
+          # in glob 15. Each has its reason in .config/linters/osv-scanner.toml, where the same
+          # ignores lapse on a date. Remove them here when they lapse there.
+          # cspell:ignore minimatch mmxg
+          allow-ghsas: GHSA-69rp-mmxg-f33g, GHSA-p9q2-3w37-w9wr, GHSA-ph72-6qx5-m2gq, GHSA-w4g8-mp59-hhc3
       - id: licenses
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: task lint:licenses
