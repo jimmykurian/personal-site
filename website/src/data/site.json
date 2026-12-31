@@ -71,29 +71,28 @@
       "years": "2016 to now",
       "decorations": [
         {
-          "label": "U.S. decorations",
+          "label": "U.S. awards",
           "items": [
             "Army Commendation Medal, 3rd Award",
             "Army Achievement Medal, 2nd Award",
+            "Army Reserve Components Achievement Medal, 3rd Award",
             "National Defense Service Medal",
             "Global War on Terrorism Expeditionary Medal",
             "Global War on Terrorism Service Medal",
-            "Humanitarian Service Medal",
             "Armed Forces Service Medal, 2nd Award",
-            "Army Service Ribbon",
-            "Overseas Service Ribbon",
+            "Humanitarian Service Medal",
             "Armed Forces Reserve Medal with M Device",
-            "Army Reserve Components Achievement Medal, 3rd Award"
+            "Army Service Ribbon",
+            "Overseas Service Ribbon"
           ]
         },
         {
-          "label": "State decorations",
+          "label": "State awards",
           "items": [
             "Illinois Abraham Lincoln Medal of Freedom",
-            "National Guard Emergency Service Ribbon",
-            "Illinois State Active Duty Service Ribbon",
             "Illinois Military Long and Honorable Service Medal",
-            "Illinois Military Attendance Ribbon, 4th Award"
+            "Illinois Military Attendance Ribbon, 4th Award",
+            "Illinois State Active Duty Ribbon"
           ]
         }
       ],
